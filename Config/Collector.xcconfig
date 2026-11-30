@@ -1,0 +1,2 @@
+// Общие настройки сборки. Team ID лежит в Local.xcconfig, он вне git.
+#include? "Local.xcconfig"

@@ -1,0 +1,7 @@
+.DS_Store
+*.xcodeproj
+build/
+Core/.build/
+Core/.swiftpm/
+Config/Local.xcconfig
+Config/Info.plist

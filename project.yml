@@ -1,0 +1,48 @@
+name: TimeTracker
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  CollectorCore:
+    path: Core
+targets:
+  TimeTracker:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+    configFiles:
+      Debug: Config/Collector.xcconfig
+      Release: Config/Collector.xcconfig
+    dependencies:
+      - package: CollectorCore
+        product: CollectorCore
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: Time Tracker
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.timetracker.mac
+        PRODUCT_NAME: TimeTracker
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        ENABLE_HARDENED_RUNTIME: "YES"
+        ENABLE_APP_SANDBOX: "NO"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Apple Development
+schemes:
+  TimeTracker:
+    build:
+      targets:
+        TimeTracker: all
+    run:
+      config: Debug
+    archive:
+      config: Release
