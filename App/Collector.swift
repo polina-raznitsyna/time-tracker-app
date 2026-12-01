@@ -132,7 +132,7 @@ actor Collector {
             url = last.url
         }
 
-        var frame = frameDecision(app: app, window: window, isBrowser: isBrowser)
+        var frame = frameDecision(window: window, isBrowser: isBrowser)
         var image: CGImage?
         if frame == .saved {
             if status.screenRecording {
@@ -167,8 +167,7 @@ actor Collector {
         status.failedFramesInRow = frame == .failed ? status.failedFramesInRow + 1 : 0
     }
 
-    private func frameDecision(app: FrontApp, window: WindowInfo, isBrowser: Bool) -> FrameKind {
-        if KnownApps.hiddenFromCapture.contains(app.bundleID) { return .blocked }
+    private func frameDecision(window: WindowInfo, isBrowser: Bool) -> FrameKind {
         if window.webURLs.contains(where: KnownApps.isExtensionPage) { return .blocked }
         if isBrowser, !window.complete { return .unchecked }
         return .saved

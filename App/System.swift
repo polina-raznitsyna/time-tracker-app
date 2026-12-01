@@ -17,7 +17,7 @@ enum KnownApps {
         "com.microsoft.edgemac",
     ]
 
-    /// Никогда не попадают в кадр. Когда такое приложение впереди, вместо кадра заглушка.
+    /// Окна этих приложений исключены из захвата независимо от фокуса; остальной экран снимается.
     static let hiddenFromCapture: Set<String> = [
         "me.proton.pass.electron",
     ]
