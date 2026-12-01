@@ -1,7 +1,9 @@
 import AppKit
 import CoreAudio
 import CoreGraphics
+import CollectorCore
 import IOKit.pwr_mgt
+import os
 
 /// Активное приложение. Читается на главном потоке, наружу уходит только простое значение.
 struct FrontApp: Equatable, Sendable {
@@ -79,15 +81,18 @@ enum MicProbe {
 
 /// Экран недоступен: заблокирован, погашен, другой пользователь или заставка.
 enum SessionProbe {
-    static let screenSaverBundleIDs: Set<String> = ["com.apple.ScreenSaver.Engine", "com.apple.loginwindow"]
+    private static let log = Logger(subsystem: "app.timetracker.mac", category: "session")
 
     static func screenUnavailable(front: FrontApp?) -> Bool {
-        if let front, screenSaverBundleIDs.contains(front.bundleID) { return true }
-        if let session = CGSessionCopyCurrentDictionary() as? [String: Any] {
-            if (session["CGSSessionScreenIsLocked"] as? Bool) == true { return true }
-            if let onConsole = session["kCGSSessionOnConsoleKey"] as? Bool, !onConsole { return true }
-        }
-        return CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        let reason = ScreenAvailability.unavailableReason(
+            frontBundleID: front?.bundleID,
+            sessionLocked: session?["CGSSessionScreenIsLocked"] as? Bool ?? false,
+            onConsole: session?["kCGSSessionOnConsoleKey"] as? Bool,
+            displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        )
+        if let reason { log.notice("unavailable: \(reason.rawValue, privacy: .public)") }
+        return reason != nil
     }
 }
 

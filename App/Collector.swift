@@ -94,11 +94,13 @@ actor Collector {
             publishStatus()
         }
 
-        // Уведомление о пробуждении могло потеряться: тики идут, значит Mac не спит.
-        if let since = sleepingSince, now - since > Constants.gapTolerance {
+        let screenUnavailable = SessionProbe.screenUnavailable(front: front)
+        // При служебном пробуждении тики могут выполняться, пока рабочий стол недоступен.
+        // Без didWake выходим из сна только после подтверждения доступности экрана.
+        if ScreenAvailability.shouldRecoverSleep(sleepingSince: sleepingSince, now: now, screenAvailable: !screenUnavailable) {
             wake(at: now)
         }
-        if let held = heldMode(front: front) {
+        if let held = heldMode(screenUnavailable: screenUnavailable) {
             write { try engine.hold(held, at: now) }
             status.mode = modeFor(held, at: now)
             return
@@ -194,10 +196,10 @@ actor Collector {
     // MARK: Режимы
 
     /// Режим по приоритету: пауза, сон, экран недоступен. nil: обычная работа.
-    private func heldMode(front: FrontApp?) -> SpanKind? {
+    private func heldMode(screenUnavailable: Bool) -> SpanKind? {
         if paused { return .paused }
         if sleepingSince != nil { return .asleep }
-        if SessionProbe.screenUnavailable(front: front) { return .locked }
+        if screenUnavailable { return .locked }
         return nil
     }
 
@@ -212,6 +214,7 @@ actor Collector {
     }
 
     func handle(_ event: SystemEvent, at t: Int64) async {
+        log.notice("system event \(String(describing: event), privacy: .public) at \(t)")
         switch event {
         case .willSleep:
             sleepingSince = t
@@ -228,7 +231,10 @@ actor Collector {
             }
             startPacking(now: t)
         case .screenLocked:
-            if !paused, sleepingSince == nil {
+            // Уведомление может запоздать или не означать блокировку текущего сеанса.
+            // Подтверждаем его свежим опросом; если состояние ещё не обновилось, поймаем на тике.
+            let front = await MainActor.run { FrontApp.current() }
+            if !paused, sleepingSince == nil, SessionProbe.screenUnavailable(front: front) {
                 write { try engine.hold(.locked, at: t) }
                 status.mode = .locked
             }
