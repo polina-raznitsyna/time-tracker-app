@@ -184,11 +184,3 @@ struct MenuView: View {
         return "\(prefix)с \(time(absence.start)) до \(time(absence.end))"
     }
 }
-
-struct MenuBarIcon: View {
-    @ObservedObject var state: AppState
-
-    var body: some View {
-        Image(systemName: state.iconName)
-    }
-}

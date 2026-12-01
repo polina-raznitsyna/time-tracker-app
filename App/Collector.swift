@@ -22,6 +22,7 @@ struct CollectorStatus: Equatable, Sendable {
     var failedFramesInRow = 0
     var accessibility = false
     var screenRecording = false
+    var userIsActive = false
     var absences: [Absence] = []
     /// Дни, которые не упаковались, с причиной.
     var packFailures: [String: String] = [:]
@@ -86,6 +87,7 @@ actor Collector {
         let now = Int64(date.timeIntervalSince1970)
         status.accessibility = Permissions.accessibility
         status.screenRecording = Permissions.screenRecording
+        status.userIsActive = false
         defer {
             refreshAbsences(now: now)
             if now - lastPackCheck >= 3600 { startPacking(now: now) }
@@ -120,6 +122,7 @@ actor Collector {
         let mic = MicProbe.inUse()
         let offset = TimeZoneProbe.utcOffset(at: date)
         let state = TickState.classify(idleSeconds: idle, mediaPlaying: media, micInUse: mic)
+        status.userIsActive = state == .active
 
         // Заголовок не прочитался (таймаут), а приложение то же: берём прошлый, чтобы не рвать отрезок.
         var title = window.title.map(TitleNormalizer.normalize) ?? ""

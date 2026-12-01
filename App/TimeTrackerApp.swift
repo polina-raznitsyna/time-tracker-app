@@ -7,12 +7,7 @@ struct TimeTrackerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuView(state: delegate.state)
-        } label: {
-            MenuBarIcon(state: delegate.state)
-        }
-        .menuBarExtraStyle(.window)
+        Settings { EmptyView() }
     }
 }
 
@@ -23,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var events: SystemEvents?
     private var activity: NSObjectProtocol?
     private var loop: Task<Void, Never>?
+    private var statusItem: NSStatusItem?
+    private let popover = NSPopover()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Вторая копия писала бы двойные кадры и тики.
@@ -31,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+
+        configureMenu()
 
         // Без этого macOS включает App Nap и растягивает тики. Сну Mac не мешает.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -43,8 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             let store = try Store.open()
             let state = self.state
-            let collector = try Collector(store: store, frames: FrameStore()) { status in
-                Task { @MainActor in state.apply(status) }
+            let collector = try Collector(store: store, frames: FrameStore()) { [weak self] status in
+                Task { @MainActor [weak self] in
+                    state.apply(status)
+                    self?.updateIcon()
+                }
             }
             self.collector = collector
             state.collector = collector
@@ -53,5 +55,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             state.showFatal("Не открылась база: \(error)")
         }
+    }
+
+    private func configureMenu() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = item
+        item.button?.target = self
+        item.button?.action = #selector(toggleMenu)
+        item.button?.toolTip = "TimeTracker"
+        popover.behavior = .transient
+        let content = NSHostingController(rootView: MenuView(state: state))
+        content.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = content
+        state.onNewAbsence = { [weak self] in self?.showMenu() }
+        updateIcon()
+    }
+
+    private func updateIcon() {
+        let image = NSImage(systemSymbolName: state.iconName, accessibilityDescription: "TimeTracker")
+        image?.isTemplate = true
+        statusItem?.button?.image = image
+    }
+
+    @objc private func toggleMenu() {
+        if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            showMenu()
+        }
+    }
+
+    private func showMenu() {
+        guard !popover.isShown, let button = statusItem?.button else { return }
+        NSApp.activate()
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
     }
 }

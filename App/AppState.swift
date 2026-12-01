@@ -11,9 +11,23 @@ final class AppState: ObservableObject {
     @Published private(set) var startupError: String?
 
     var collector: Collector?
+    var onNewAbsence: (() -> Void)?
+    private var presentedAbsenceStarts: Set<Int64>?
 
     func apply(_ newStatus: CollectorStatus) {
         if newStatus != status { status = newStatus }
+
+        let pendingStarts = Set(newStatus.absences.map(\.start))
+        // При запуске старые вопросы остаются в меню, но сами его не открывают.
+        guard let presented = presentedAbsenceStarts else {
+            presentedAbsenceStarts = pendingStarts
+            return
+        }
+        guard newStatus.mode == .recording, newStatus.userIsActive else { return }
+        let newStarts = pendingStarts.subtracting(presented)
+        guard !newStarts.isEmpty else { return }
+        presentedAbsenceStarts = presented.union(newStarts)
+        onNewAbsence?()
     }
 
     func showFatal(_ message: String) {
