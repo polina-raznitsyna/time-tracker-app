@@ -50,9 +50,31 @@ final class DayPackerTests: XCTestCase {
         XCTAssertTrue(reader.startReading())
         var times: [Int64] = []
         while let sample = output.copyNextSampleBuffer() {
-            times.append(Int64(CMSampleBufferGetPresentationTimeStamp(sample).seconds.rounded()))
+            for index in 0..<CMSampleBufferGetNumSamples(sample) {
+                var timing = CMSampleTimingInfo()
+                XCTAssertEqual(CMSampleBufferGetSampleTimingInfo(sample, at: index, timingInfoOut: &timing), noErr)
+                let seconds = timing.presentationTimeStamp.seconds
+                guard seconds.isFinite else {
+                    XCTFail("Invalid presentation timestamp for sample \(index)")
+                    continue
+                }
+                times.append(Int64(seconds.rounded()))
+            }
         }
         XCTAssertEqual(times, [0] + seconds)
+        let duration = try await asset.load(.duration)
+        XCTAssertEqual(duration.seconds, Double(seconds.last! + Constants.tickInterval), accuracy: 0.001)
+
+        // Проверяем, что кадр можно получить по времени дня без проигрывания видео с начала.
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        for second in [Int64(0)] + seconds {
+            let result = try await generator.image(at: CMTime(value: second, timescale: 1))
+            XCTAssertEqual(result.actualTime.seconds, Double(second), accuracy: 0.001)
+            XCTAssertEqual(result.image.width, Constants.frameWidth)
+            XCTAssertEqual(result.image.height, Constants.frameHeight)
+        }
     }
 
     func testTodayIsNeverPacked() async throws {

@@ -123,7 +123,7 @@ actor Collector {
 
         // Заголовок не прочитался (таймаут), а приложение то же: берём прошлый, чтобы не рвать отрезок.
         var title = window.title.map(TitleNormalizer.normalize) ?? ""
-        var url = window.pageURL.map(URLNormalizer.normalize) ?? URLNormalizer.Result(url: "", domain: "")
+        var url = window.pageURL.map(URLNormalizer.normalize) ?? URLNormalizer.normalize("")
         if window.title == nil, let last = lastContext, last.bundleID == app.bundleID {
             title = last.title
             url = last.url
