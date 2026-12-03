@@ -8,8 +8,8 @@ struct MenuView: View {
     @State private var noteText = ""
     @FocusState private var noteFocused: Bool
 
-    /// Сетка как у системных меню строки меню: подсветка строк отстоит от края на 6 pt,
-    /// а текст, разделители и поля на 14 pt, то есть ещё на 8 pt внутрь.
+    /// Сетка как у системных меню строки меню: подсветка строк отстоит от края окна на 8 pt,
+    /// текст, разделители и поля ещё на 8 pt внутрь.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -41,13 +41,16 @@ struct MenuView: View {
         }
     }
 
-    private enum Grid {
+    enum Grid {
+        /// Радиус угла окна NSPopover в macOS 26, замерен по снимку экрана.
+        static let windowRadius: CGFloat = 20
         /// От края окна до подсветки строки.
-        static let edge: CGFloat = 6
+        static let edge: CGFloat = 8
         /// От подсветки строки до текста.
         static let inset: CGFloat = 8
-        /// Скругление подсветки строк и поля: радиус окна минус отступ до них.
-        static let radius: CGFloat = 10
+        /// Подсветка строки повторяет угол окна: радиус окна минус отступ до неё.
+        static let rowRadius: CGFloat = windowRadius - edge
+        static let rowHeight: CGFloat = 30
     }
 
     private var separator: some View {
@@ -129,19 +132,21 @@ struct MenuView: View {
                 .onSubmit(submit)
             if !trimmedNote.isEmpty {
                 Button(action: submit) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(Color.accentColor)
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.accentColor))
                 }
                 .buttonStyle(.plain)
                 .help("Отправить")
             }
         }
-        // Кнопка 20 pt в поле 30 pt: по 5 pt сверху, снизу и справа.
-        .padding(.leading, 10)
-        .padding(.trailing, 5)
+        // Поле-капсула 30 pt и круглая кнопка 22 pt в 4 pt от края: углы концентричны.
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
         .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: Grid.radius).fill(.quaternary))
+        .background(Capsule().fill(.quaternary))
     }
 
     private var trimmedNote: String {
@@ -218,7 +223,7 @@ struct MenuView: View {
                 .controlSize(.mini)
             }
             .padding(.horizontal, Grid.inset)
-            .frame(height: MenuRow<EmptyView>.height)
+            .frame(height: Grid.rowHeight)
             MenuRow(action: { NSApp.terminate(nil) }) {
                 Text("Завершить TimeTracker")
                 Spacer(minLength: 8)
@@ -266,14 +271,14 @@ private struct AbsenceChip: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 13).monospacedDigit())
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 11)
                 .frame(height: 26)
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
+                    Capsule()
                         .fill(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.quaternary))
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -281,8 +286,6 @@ private struct AbsenceChip: View {
 
 /// Строка во всю ширину меню с подсветкой при наведении, как в системных меню строки меню.
 private struct MenuRow<Content: View>: View {
-    static var height: CGFloat { 28 }
-
     let action: () -> Void
     @ViewBuilder let content: Content
     @State private var hovering = false
@@ -290,11 +293,11 @@ private struct MenuRow<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) { content }
-                .padding(.horizontal, 8)
-                .frame(height: Self.height)
+                .padding(.horizontal, MenuView.Grid.inset)
+                .frame(height: MenuView.Grid.rowHeight)
                 .contentShape(Rectangle())
                 .background(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: MenuView.Grid.rowRadius)
                         .fill(hovering ? AnyShapeStyle(HierarchicalShapeStyle.quaternary) : AnyShapeStyle(Color.clear))
                 )
         }
