@@ -269,10 +269,15 @@ actor Collector {
         publishStatus()
     }
 
-    /// Ответ «что делала». Пустой текст значит «пропустить».
-    func answer(_ absence: Absence, text: String) {
+    /// Один ответ «что делала» на несколько отсутствий: каждое получает свою заметку с тем же текстом.
+    /// Пустой текст значит «пропустить».
+    func answer(_ absences: [Absence], text: String) {
         let now = Self.now()
-        write { try store.insertNote(kind: .awayAnswer, start: absence.start, end: absence.end, text: text, createdAt: now) }
+        write {
+            for absence in absences {
+                try store.insertNote(kind: .awayAnswer, start: absence.start, end: absence.end, text: text, createdAt: now)
+            }
+        }
         refreshAbsences(now: now)
         publishStatus()
     }

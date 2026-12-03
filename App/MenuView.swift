@@ -2,26 +2,20 @@ import AppKit
 import CollectorCore
 import SwiftUI
 
-/// Окно строки меню: статус и пауза, вопрос после отсутствия, быстрая пометка, проблемы, настройки.
+/// Окно строки меню: статус и пауза, куски отсутствия и пометка к ним, проблемы, настройки.
 struct MenuView: View {
     @ObservedObject var state: AppState
-    @State private var answerText = ""
     @State private var noteText = ""
+    @FocusState private var noteFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            if let absence = state.status.absences.first {
-                Divider()
-                question(absence, remaining: state.status.absences.count - 1)
-            }
             Divider()
-            TextField("Быстрая пометка", text: $noteText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit {
-                    state.addQuickNote(noteText)
-                    noteText = ""
-                }
+            if !state.status.absences.isEmpty {
+                absencesSection
+            }
+            noteField
             if !problems.isEmpty || needsPermissions {
                 Divider()
                 problemsSection
@@ -31,6 +25,9 @@ struct MenuView: View {
         }
         .padding(12)
         .frame(width: 320)
+        .onChange(of: state.menuOpenCount) {
+            noteFocused = state.menuOpenedAutomatically
+        }
     }
 
     // MARK: Статус
@@ -67,32 +64,67 @@ struct MenuView: View {
         }
     }
 
-    // MARK: Вопрос
+    // MARK: Отсутствия и пометка
 
-    private func question(_ absence: Absence, remaining: Int) -> some View {
+    private var absencesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Что делала \(Self.interval(absence))?")
-                .font(.subheadline)
-            TextField("Ответ", text: $answerText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit {
-                    let text = answerText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !text.isEmpty else { return }
-                    state.answer(absence, text: text)
-                    answerText = ""
-                }
             HStack {
-                Button("Пропустить") {
-                    state.answer(absence, text: "")
-                    answerText = ""
-                }
-                .buttonStyle(.link)
-                Spacer()
-                if remaining > 0 {
-                    Text("Ещё \(remaining)").font(.caption).foregroundStyle(.secondary)
+                Text("Пока тебя не было").font(.subheadline)
+                Spacer(minLength: 8)
+                // Ссылка держит место и без выбора, чтобы строка не прыгала.
+                Button("Пропустить") { state.skipSelected() }
+                    .buttonStyle(.link)
+                    .opacity(state.selectedAbsences.isEmpty ? 0 : 1)
+                    .disabled(state.selectedAbsences.isEmpty)
+            }
+            FlowLayout(spacing: 6) {
+                ForEach(state.status.absences, id: \.self) { absence in
+                    AbsenceChip(
+                        title: Self.interval(absence),
+                        isSelected: state.selectedAbsences.contains(absence)
+                    ) {
+                        if state.selectedAbsences.contains(absence) {
+                            state.selectedAbsences.remove(absence)
+                        } else {
+                            state.selectedAbsences.insert(absence)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private var noteField: some View {
+        HStack(spacing: 4) {
+            TextField(state.selectedAbsences.isEmpty ? "Быстрая пометка" : "Что делала в это время", text: $noteText)
+                .textFieldStyle(.plain)
+                .focused($noteFocused)
+                .focusEffectDisabled()
+                .onSubmit(submit)
+            if !trimmedNote.isEmpty {
+                Button(action: submit) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help("Отправить")
+            }
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 4)
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
+    }
+
+    private var trimmedNote: String {
+        noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func submit() {
+        guard !trimmedNote.isEmpty else { return }
+        state.submitNote(noteText)
+        noteText = ""
     }
 
     // MARK: Проблемы
@@ -145,16 +177,27 @@ struct MenuView: View {
     // MARK: Настройки
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Запускать при входе", isOn: Binding(
-                get: { state.loginItemEnabled },
-                set: { state.setLoginItem($0) }
-            ))
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            Button("Выйти") { NSApp.terminate(nil) }
-                .buttonStyle(.link)
+        VStack(spacing: 2) {
+            MenuRow(action: { state.setLoginItem(!state.loginItemEnabled) }) {
+                Text("Запускать при входе")
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(
+                    get: { state.loginItemEnabled },
+                    set: { state.setLoginItem($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            }
+            MenuRow(action: { NSApp.terminate(nil) }) {
+                Text("Завершить TimeTracker")
+                Spacer(minLength: 8)
+                Text("⌘Q").foregroundStyle(.secondary)
+            }
+            .keyboardShortcut("q")
         }
+        // Подсветка строк шире контента на 6 pt с каждой стороны, текст остаётся на одной линии с остальным меню.
+        .padding(.horizontal, -6)
     }
 
     // MARK: Время
@@ -181,6 +224,97 @@ struct MenuView: View {
     static func interval(_ absence: Absence) -> String {
         let start = Date(timeIntervalSince1970: TimeInterval(absence.start))
         let prefix = Calendar.current.isDateInToday(start) ? "" : "вчера "
-        return "\(prefix)с \(time(absence.start)) до \(time(absence.end))"
+        return "\(prefix)\(time(absence.start))–\(time(absence.end))"
+    }
+}
+
+/// Кусок отсутствия, который выбирается и снимается нажатием.
+private struct AbsenceChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.callout.monospacedDigit())
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.quaternary))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Строка во всю ширину меню с подсветкой при наведении, как в системных меню строки меню.
+private struct MenuRow<Content: View>: View {
+    let action: () -> Void
+    @ViewBuilder let content: Content
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) { content }
+                .padding(.horizontal, 6)
+                .frame(height: 24)
+                .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(hovering ? AnyShapeStyle(HierarchicalShapeStyle.quaternary) : AnyShapeStyle(Color.clear))
+                )
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Раскладывает элементы в строки и переносит, когда не помещаются по ширине.
+private struct FlowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let height = rows.last.map { $0.y + $0.height } ?? 0
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+        }
+    }
+
+    private struct Row {
+        var indices: [Int] = []
+        var y: CGFloat = 0
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            if !row.indices.isEmpty, row.width + spacing + size.width > width {
+                rows.append(row)
+                row = Row(y: row.y + row.height + spacing)
+            }
+            row.width += (row.indices.isEmpty ? 0 : spacing) + size.width
+            row.height = max(row.height, size.height)
+            row.indices.append(index)
+        }
+        if !row.indices.isEmpty { rows.append(row) }
+        return rows
     }
 }
