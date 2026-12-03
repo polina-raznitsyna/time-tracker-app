@@ -8,26 +8,50 @@ struct MenuView: View {
     @State private var noteText = ""
     @FocusState private var noteFocused: Bool
 
+    /// Сетка как у системных меню строки меню: подсветка строк отстоит от края на 6 pt,
+    /// а текст, разделители и поля на 14 pt, то есть ещё на 8 pt внутрь.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             header
-            Divider()
-            if !state.status.absences.isEmpty {
-                absencesSection
+                .padding(.horizontal, Grid.inset)
+                .padding(.vertical, 8)
+            separator
+            VStack(alignment: .leading, spacing: 10) {
+                if !state.status.absences.isEmpty {
+                    absencesSection
+                }
+                noteField
             }
-            noteField
+            .padding(.horizontal, Grid.inset)
+            .padding(.vertical, 10)
             if !problems.isEmpty || needsPermissions {
-                Divider()
+                separator
                 problemsSection
+                    .padding(.horizontal, Grid.inset)
+                    .padding(.vertical, 10)
             }
-            Divider()
+            separator
             footer
+                .padding(.top, 4)
         }
-        .padding(12)
+        .padding(Grid.edge)
         .frame(width: 320)
         .onChange(of: state.menuOpenCount) {
             noteFocused = state.menuOpenedAutomatically
         }
+    }
+
+    private enum Grid {
+        /// От края окна до подсветки строки.
+        static let edge: CGFloat = 6
+        /// От подсветки строки до текста.
+        static let inset: CGFloat = 8
+        /// Скругление подсветки строк и поля: радиус окна минус отступ до них.
+        static let radius: CGFloat = 10
+    }
+
+    private var separator: some View {
+        Divider().padding(.horizontal, Grid.inset)
     }
 
     // MARK: Статус
@@ -69,7 +93,9 @@ struct MenuView: View {
     private var absencesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Пока тебя не было").font(.subheadline)
+                Text("Пока тебя не было")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 // Ссылка держит место и без выбора, чтобы строка не прыгала.
                 Button("Пропустить") { state.skipSelected() }
@@ -111,10 +137,11 @@ struct MenuView: View {
                 .help("Отправить")
             }
         }
+        // Кнопка 20 pt в поле 30 pt: по 5 pt сверху, снизу и справа.
         .padding(.leading, 10)
-        .padding(.trailing, 4)
-        .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
+        .padding(.trailing, 5)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: Grid.radius).fill(.quaternary))
     }
 
     private var trimmedNote: String {
@@ -177,8 +204,9 @@ struct MenuView: View {
     // MARK: Настройки
 
     private var footer: some View {
-        VStack(spacing: 2) {
-            MenuRow(action: { state.setLoginItem(!state.loginItemEnabled) }) {
+        VStack(spacing: 0) {
+            // Строка с переключателем, как в системных меню, не подсвечивается: нажимается сам переключатель.
+            HStack(spacing: 0) {
                 Text("Запускать при входе")
                 Spacer(minLength: 8)
                 Toggle("", isOn: Binding(
@@ -189,6 +217,8 @@ struct MenuView: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
             }
+            .padding(.horizontal, Grid.inset)
+            .frame(height: MenuRow<EmptyView>.height)
             MenuRow(action: { NSApp.terminate(nil) }) {
                 Text("Завершить TimeTracker")
                 Spacer(minLength: 8)
@@ -196,8 +226,6 @@ struct MenuView: View {
             }
             .keyboardShortcut("q")
         }
-        // Подсветка строк шире контента на 6 pt с каждой стороны, текст остаётся на одной линии с остальным меню.
-        .padding(.horizontal, -6)
     }
 
     // MARK: Время
@@ -237,15 +265,15 @@ private struct AbsenceChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.callout.monospacedDigit())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .font(.system(size: 13).monospacedDigit())
+                .padding(.horizontal, 10)
+                .frame(height: 26)
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
                 .background(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 8)
                         .fill(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.quaternary))
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 6))
+                .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
     }
@@ -253,6 +281,8 @@ private struct AbsenceChip: View {
 
 /// Строка во всю ширину меню с подсветкой при наведении, как в системных меню строки меню.
 private struct MenuRow<Content: View>: View {
+    static var height: CGFloat { 28 }
+
     let action: () -> Void
     @ViewBuilder let content: Content
     @State private var hovering = false
@@ -260,11 +290,11 @@ private struct MenuRow<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) { content }
-                .padding(.horizontal, 6)
-                .frame(height: 24)
+                .padding(.horizontal, 8)
+                .frame(height: Self.height)
                 .contentShape(Rectangle())
                 .background(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 10)
                         .fill(hovering ? AnyShapeStyle(HierarchicalShapeStyle.quaternary) : AnyShapeStyle(Color.clear))
                 )
         }
