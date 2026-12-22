@@ -1,8 +1,7 @@
 import AppKit
-import CollectorCore
 import SwiftUI
 
-/// Окно строки меню: статус и пауза, куски отсутствия и пометка к ним, проблемы, настройки.
+/// Окно строки меню: статус и пауза, быстрая пометка, проблемы, настройки.
 struct MenuView: View {
     @ObservedObject var state: AppState
     @State private var noteText = ""
@@ -12,12 +11,7 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: Grid.sectionGap) {
             header
             separator
-            VStack(alignment: .leading, spacing: Grid.gap) {
-                if !state.status.absences.isEmpty {
-                    absencesSection
-                }
-                noteField
-            }
+            noteField
             if !problems.isEmpty || needsPermissions {
                 separator
                 problemsSection
@@ -27,24 +21,18 @@ struct MenuView: View {
         }
         .padding(Grid.edge)
         .frame(width: Grid.width)
-        .onChange(of: state.menuOpenCount) {
-            noteFocused = state.menuOpenedAutomatically
-        }
     }
 
-    /// Все размеры окна. Окно собрано из коробок: у окна одно поле со всех сторон, каждый ребёнок
-    /// занимает всю ширину внутри него. Кнопка, кусок, поле и строка настроек – одна и та же коробка
-    /// с отступом `inset` со всех сторон. У любого текста есть боковое поле `textInset`.
     enum Grid {
         static let width: CGFloat = 320
         /// Поле окна, одинаковое со всех четырёх сторон.
-        static let edge: CGFloat = 16
+        static let edge: CGFloat = 10
         /// Между секциями и разделителями.
         static let sectionGap: CGFloat = 10
         /// Между элементами одной группы.
         static let gap: CGFloat = 8
-        /// Между соседними строками и между заголовком и подписью.
-        static let tightGap: CGFloat = 2
+        /// Между строками настроек.
+        static let rowGap: CGFloat = 4
         /// Отступ коробки контрола со всех сторон.
         static let inset: CGFloat = 6
         /// Боковое поле текста: в коробке текст стоит в `inset + textInset` от её края.
@@ -61,15 +49,19 @@ struct MenuView: View {
         static let nestedRadius: CGFloat = radius - nestedInset
 
         static let textFont = Font.system(size: 13)
+        static let subtitleFont = Font.system(size: 11)
         static let titleFont = Font.system(size: 14, weight: .semibold)
-        static let iconFont = Font.system(size: 10, weight: .medium)
+        static let iconFont = Font.system(size: 11, weight: .semibold)
 
         static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
         static var nestedShape: RoundedRectangle { RoundedRectangle(cornerRadius: nestedRadius, style: .continuous) }
     }
 
     private var separator: some View {
-        Divider().padding(.horizontal, Grid.textInset)
+        Rectangle()
+            .fill(.primary.opacity(0.1))
+            .frame(height: 1)
+            .padding(.horizontal, Grid.textInset)
     }
 
     // MARK: Статус
@@ -77,19 +69,22 @@ struct MenuView: View {
     /// Кнопка и текст выровнены по верху: оба начинаются от поля окна.
     private var header: some View {
         HStack(alignment: .top, spacing: Grid.gap) {
-            VStack(alignment: .leading, spacing: Grid.tightGap) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .textLine(Grid.titleFont, height: Grid.titleLine)
-                // Подпись бывает длинной и тогда переносится на вторую строку.
+                    .font(Grid.titleFont)
+                    .frame(minHeight: Grid.titleLine)
                 Text(subtitle)
-                    .font(Grid.textFont.monospacedDigit())
+                    .font(Grid.subtitleFont.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Grid.textInset)
+                    .frame(minHeight: 14)
             }
-            Spacer(minLength: 0)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
+            .padding(.horizontal, 2 * Grid.textInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button(state.status.isPaused ? "Продолжить" : "Пауза") { state.togglePause() }
                 .buttonStyle(MenuButtonStyle())
+                .fixedSize()
                 .disabled(state.status.mode == .starting)
         }
     }
@@ -114,52 +109,20 @@ struct MenuView: View {
         }
     }
 
-    // MARK: Отсутствия и пометка
+    // MARK: Быстрая пометка
 
-    private var absencesSection: some View {
-        VStack(alignment: .leading, spacing: Grid.gap) {
-            HStack(spacing: Grid.gap) {
-                Text("Пока тебя не было")
-                    .textLine(Grid.titleFont, height: Grid.titleLine)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                // Ссылка держит место и без выбора, чтобы строка не прыгала.
-                Button { state.skipSelected() } label: {
-                    Text("Пропустить").textLine()
-                }
-                .buttonStyle(.link)
-                .opacity(state.selectedAbsences.isEmpty ? 0 : 1)
-                .disabled(state.selectedAbsences.isEmpty)
-            }
-            FlowLayout(spacing: Grid.gap) {
-                ForEach(state.status.absences, id: \.self) { absence in
-                    AbsenceChip(
-                        title: Self.interval(absence),
-                        isSelected: state.selectedAbsences.contains(absence)
-                    ) {
-                        if state.selectedAbsences.contains(absence) {
-                            state.selectedAbsences.remove(absence)
-                        } else {
-                            state.selectedAbsences.insert(absence)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    private var showsSubmit: Bool { noteFocused || !trimmedNote.isEmpty }
 
-    /// Поле – та же коробка, что кнопка. Кнопка отправки вложена в него с одним зазором сверху, снизу
-    /// и справа, поэтому высота поля с ней и без неё одна.
     private var noteField: some View {
         HStack(spacing: Grid.inset) {
-            TextField(state.selectedAbsences.isEmpty ? "Быстрая пометка" : "Что делала в это время", text: $noteText)
+            TextField("Быстрая пометка", text: $noteText, prompt: Text("Быстрая пометка").foregroundStyle(.secondary))
                 .textFieldStyle(.plain)
                 .font(Grid.textFont)
                 .padding(.horizontal, Grid.textInset)
                 .focused($noteFocused)
                 .focusEffectDisabled()
                 .onSubmit(submit)
-            if !trimmedNote.isEmpty {
+            if showsSubmit {
                 Button(action: submit) {
                     Image(systemName: "arrow.up")
                         .font(Grid.iconFont)
@@ -168,11 +131,12 @@ struct MenuView: View {
                         .background(Grid.nestedShape.fill(Color.accentColor))
                 }
                 .buttonStyle(.plain)
-                .help("Отправить")
+                .accessibilityLabel("Сохранить пометку")
+                .help("Сохранить пометку")
             }
         }
         .padding(.leading, Grid.inset)
-        .padding(.trailing, trimmedNote.isEmpty ? Grid.inset : Grid.nestedInset)
+        .padding(.trailing, showsSubmit ? Grid.nestedInset : Grid.inset)
         .frame(height: Grid.controlHeight)
         .background(Grid.shape.fill(.quaternary))
     }
@@ -183,7 +147,7 @@ struct MenuView: View {
 
     private func submit() {
         guard !trimmedNote.isEmpty else { return }
-        state.submitNote(noteText)
+        state.submitNote(trimmedNote)
         noteText = ""
     }
 
@@ -244,7 +208,7 @@ struct MenuView: View {
     /// Обе строки собраны одним `MenuRow`. Строка с переключателем, как в системных меню,
     /// не подсвечивается: нажимается сам переключатель.
     private var footer: some View {
-        VStack(spacing: Grid.tightGap) {
+        VStack(spacing: Grid.rowGap) {
             MenuRow(content: {
                 Text("Запускать при входе").textLine()
             }, accessory: {
@@ -287,20 +251,14 @@ struct MenuView: View {
         formatter.timeZone = .current
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(ts)))
     }
-
-    static func interval(_ absence: Absence) -> String {
-        let start = Date(timeIntervalSince1970: TimeInterval(absence.start))
-        let prefix = Calendar.current.isDateInToday(start) ? "" : "вчера "
-        return "\(prefix)\(time(absence.start))–\(time(absence.end))"
-    }
 }
 
 private extension View {
     /// Одна строка текста: высота строки из системы и боковое поле, которое есть у любого текста окна.
-    func textLine(_ font: Font = MenuView.Grid.textFont, height: CGFloat = MenuView.Grid.textLine) -> some View {
-        self.font(font)
+    func textLine() -> some View {
+        self.font(MenuView.Grid.textFont)
             .lineLimit(1)
-            .frame(height: height)
+            .frame(height: MenuView.Grid.textLine)
             .padding(.horizontal, MenuView.Grid.textInset)
     }
 
@@ -312,7 +270,7 @@ private extension View {
     }
 }
 
-/// Кнопка меню: та же коробка, что куски отсутствия, поле и строки настроек.
+/// Кнопка меню: та же коробка, что поле и строки настроек.
 private struct MenuButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -321,23 +279,6 @@ private struct MenuButtonStyle: ButtonStyle {
             .textLine()
             .controlBox(configuration.isPressed ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.quaternary)
             .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-/// Кусок отсутствия, который выбирается и снимается нажатием.
-private struct AbsenceChip: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .textLine(MenuView.Grid.textFont.monospacedDigit())
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .controlBox(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.quaternary))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -374,51 +315,5 @@ private struct MenuRow<Content: View, Accessory: View>: View {
         .padding(.horizontal, MenuView.Grid.inset)
         .frame(height: MenuView.Grid.controlHeight)
         .contentShape(MenuView.Grid.shape)
-    }
-}
-
-/// Раскладывает элементы в строки и переносит, когда не помещаются по ширине.
-private struct FlowLayout: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
-        let height = rows.last.map { $0.y + $0.height } ?? 0
-        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for row in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-        }
-    }
-
-    private struct Row {
-        var indices: [Int] = []
-        var y: CGFloat = 0
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            if !row.indices.isEmpty, row.width + spacing + size.width > width {
-                rows.append(row)
-                row = Row(y: row.y + row.height + spacing)
-            }
-            row.width += (row.indices.isEmpty ? 0 : spacing) + size.width
-            row.height = max(row.height, size.height)
-            row.indices.append(index)
-        }
-        if !row.indices.isEmpty { rows.append(row) }
-        return rows
     }
 }

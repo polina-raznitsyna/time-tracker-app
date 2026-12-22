@@ -22,8 +22,6 @@ struct CollectorStatus: Equatable, Sendable {
     var failedFramesInRow = 0
     var accessibility = false
     var screenRecording = false
-    var userIsActive = false
-    var absences: [Absence] = []
     /// Дни, которые не упаковались, с причиной.
     var packFailures: [String: String] = [:]
     var databaseError: String?
@@ -87,9 +85,7 @@ actor Collector {
         let now = Int64(date.timeIntervalSince1970)
         status.accessibility = Permissions.accessibility
         status.screenRecording = Permissions.screenRecording
-        status.userIsActive = false
         defer {
-            refreshAbsences(now: now)
             if now - lastPackCheck >= 3600 { startPacking(now: now) }
             publishStatus()
         }
@@ -124,7 +120,6 @@ actor Collector {
         let mic = MicProbe.inUse()
         let offset = TimeZoneProbe.utcOffset(at: date)
         let state = TickState.classify(idleSeconds: idle, mediaPlaying: media, micInUse: mic)
-        status.userIsActive = state == .active
 
         // Заголовок не прочитался (таймаут), а приложение то же: берём прошлый, чтобы не рвать отрезок.
         var title = window.title.map(TitleNormalizer.normalize) ?? ""
@@ -269,34 +264,11 @@ actor Collector {
         publishStatus()
     }
 
-    /// Один ответ «что делала» на несколько отсутствий: каждое получает свою заметку с тем же текстом.
-    /// Пустой текст значит «пропустить».
-    func answer(_ absences: [Absence], text: String) {
-        let now = Self.now()
-        write {
-            for absence in absences {
-                try store.insertNote(kind: .awayAnswer, start: absence.start, end: absence.end, text: text, createdAt: now)
-            }
-        }
-        refreshAbsences(now: now)
-        publishStatus()
-    }
-
     func addQuickNote(_ text: String) {
-        let now = Self.now()
-        write { try store.insertNote(kind: .quick, start: now, end: nil, text: text, createdAt: now) }
+        write { try store.insertQuickNote(text, at: Self.now()) }
     }
 
     // MARK: Служебное
-
-    private func refreshAbsences(now: Int64) {
-        let since = now - Constants.absenceLookback
-        do {
-            status.absences = Absences.pending(spans: try store.spans(since: since), answers: try store.absenceAnswers(since: since))
-        } catch {
-            log.error("absences failed: \(String(describing: error), privacy: .public)")
-        }
-    }
 
     private func startPacking(now: Int64) {
         lastPackCheck = now

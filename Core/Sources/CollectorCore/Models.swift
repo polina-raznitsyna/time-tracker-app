@@ -39,11 +39,6 @@ public enum FrameKind: String, Sendable {
     case failed
 }
 
-public enum NoteKind: String, Sendable {
-    case awayAnswer = "away_answer"
-    case quick
-}
-
 public struct Span: Equatable, Sendable {
     public var id: Int64
     public var kind: SpanKind
@@ -59,35 +54,6 @@ public struct Span: Equatable, Sendable {
         self.start = start
         self.end = end
         self.isOpen = isOpen
-    }
-}
-
-public struct Note: Equatable, Sendable {
-    public var id: Int64
-    public var kind: NoteKind
-    public var start: Int64
-    public var end: Int64?
-    public var text: String
-    public var createdAt: Int64
-
-    public init(id: Int64, kind: NoteKind, start: Int64, end: Int64?, text: String, createdAt: Int64) {
-        self.id = id
-        self.kind = kind
-        self.start = start
-        self.end = end
-        self.text = text
-        self.createdAt = createdAt
-    }
-}
-
-/// Непрерывное отсутствие: подряд идущие `away`, `locked`, `asleep`.
-public struct Absence: Equatable, Hashable, Sendable {
-    public var start: Int64
-    public var end: Int64
-
-    public init(start: Int64, end: Int64) {
-        self.start = start
-        self.end = end
     }
 }
 

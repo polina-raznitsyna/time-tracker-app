@@ -22,6 +22,13 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try store.lastTickTS(), 100)
     }
 
+    func testQuickNoteIsTimestampedAtSubmission() throws {
+        let store = try Store.inMemory()
+        try store.insertQuickNote("Обед", at: 1234)
+        let rows = try store.db.query("SELECT kind, start_ts, end_ts, text, created_at FROM notes")
+        XCTAssertEqual(rows.map(\.values), [[.text("quick"), .int(1234), .null, .text("Обед"), .int(1234)]])
+    }
+
     func testDatabaseRejectsSecondOpenSpan() throws {
         let store = try Store.inMemory()
         try store.insertSpan(kind: .locked, contextID: nil, start: 0, end: 0, isOpen: true)

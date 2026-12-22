@@ -9,48 +9,18 @@ final class AppState: ObservableObject {
     @Published private(set) var status = CollectorStatus()
     @Published private(set) var loginItemEnabled = LoginItem.isEnabled
     @Published private(set) var startupError: String?
-    /// Отсутствия, выбранные в меню: к ним привяжется следующая пометка.
-    @Published var selectedAbsences: Set<Absence> = []
-    /// Растёт при каждом открытии меню. По нему меню ставит или снимает фокус с поля.
-    @Published private(set) var menuOpenCount = 0
-    private(set) var menuOpenedAutomatically = false
 
     var collector: Collector?
-    var onNewAbsence: (() -> Void)?
-    private var presentedAbsenceStarts: Set<Int64>?
 
     func apply(_ newStatus: CollectorStatus) {
         if newStatus != status { status = newStatus }
-        let pending = Set(newStatus.absences)
-        if !selectedAbsences.isSubset(of: pending) { selectedAbsences.formIntersection(pending) }
-
-        let pendingStarts = Set(newStatus.absences.map(\.start))
-        // При запуске старые вопросы остаются в меню, но сами его не открывают.
-        guard let presented = presentedAbsenceStarts else {
-            presentedAbsenceStarts = pendingStarts
-            return
-        }
-        guard newStatus.mode == .recording, newStatus.userIsActive else { return }
-        let newStarts = pendingStarts.subtracting(presented)
-        guard !newStarts.isEmpty else { return }
-        presentedAbsenceStarts = presented.union(newStarts)
-        onNewAbsence?()
     }
 
     func showFatal(_ message: String) {
         startupError = message
     }
 
-    /// Сам открыл меню после возвращения: выбран последний кусок отсутствия, курсор в поле.
-    /// Открыла сама: ничего не выбрано, курсора в поле нет.
-    func menuOpened(automatically: Bool) {
-        menuOpenedAutomatically = automatically
-        selectedAbsences = automatically ? Set(status.absences.suffix(1)) : []
-        menuOpenCount += 1
-    }
-
     /// Иконка в строке меню показывает только запись, по приоритету: проблема, пауза, заглушка, запись.
-    /// О неотвеченных отсутствиях напоминает само меню, открываясь после возвращения.
     var iconName: String {
         if hasProblem { return "exclamationmark.triangle" }
         if status.isPaused { return "pause.circle.fill" }
@@ -72,25 +42,8 @@ final class AppState: ObservableObject {
         Task { await collector?.setPaused(pause) }
     }
 
-    /// Пометка из поля: с выбранными кусками это ответ про них, без выбора обычная пометка на сейчас.
     func submitNote(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if selectedAbsences.isEmpty {
-            Task { await collector?.addQuickNote(trimmed) }
-        } else {
-            answer(text: trimmed)
-        }
-    }
-
-    func skipSelected() {
-        answer(text: "")
-    }
-
-    private func answer(text: String) {
-        let absences = status.absences.filter { selectedAbsences.contains($0) }
-        selectedAbsences = []
-        Task { await collector?.answer(absences, text: text) }
+        Task { await collector?.addQuickNote(text) }
     }
 
     func setLoginItem(_ enabled: Bool) {

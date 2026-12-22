@@ -127,20 +127,10 @@ public final class Store {
 
     // MARK: Заметки
 
-    public func insertNote(kind: NoteKind, start: Int64, end: Int64?, text: String, createdAt: Int64) throws {
+    public func insertQuickNote(_ text: String, at ts: Int64) throws {
         try db.run(
-            "INSERT INTO notes (kind, start_ts, end_ts, text, created_at) VALUES (?, ?, ?, ?, ?)",
-            [.text(kind.rawValue), .int(start), .optional(end), .text(text), .int(createdAt)]
+            "INSERT INTO notes (kind, start_ts, text, created_at) VALUES ('quick', ?, ?, ?)",
+            [.int(ts), .text(text), .int(ts)]
         )
-    }
-
-    /// Ответы про отсутствия, которые кончаются позже `ts`.
-    public func absenceAnswers(since ts: Int64) throws -> [Note] {
-        try db.query(
-            "SELECT id, start_ts, end_ts, text, created_at FROM notes WHERE kind = 'away_answer' AND COALESCE(end_ts, start_ts) > ? ORDER BY start_ts",
-            [.int(ts)]
-        ).map { row in
-            Note(id: row.int(0), kind: .awayAnswer, start: row.int(1), end: row.optionalInt(2), text: row.text(3), createdAt: row.int(4))
-        }
     }
 }

@@ -64,10 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.action = #selector(toggleMenu)
         item.button?.toolTip = "TimeTracker"
         popover.behavior = .transient
+        popover.animates = false
         let content = NSHostingController(rootView: MenuView(state: state))
         content.sizingOptions = [.preferredContentSize]
         popover.contentViewController = content
-        state.onNewAbsence = { [weak self] in self?.showMenu(automatically: true) }
         updateIcon()
     }
 
@@ -80,19 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleMenu() {
         if popover.isShown {
             popover.performClose(nil)
-        } else {
-            showMenu(automatically: false)
+            return
         }
-    }
-
-    private func showMenu(automatically: Bool) {
-        guard !popover.isShown, let button = statusItem?.button else { return }
+        guard let button = statusItem?.button else { return }
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         let window = popover.contentViewController?.view.window
         window?.makeKey()
-        // Окно само ставит курсор в первое поле. Снимаем, а нужный фокус меню поставит само.
+        // При открытии меню поле пометки ждёт явного выбора.
         window?.makeFirstResponder(nil)
-        state.menuOpened(automatically: automatically)
     }
 }

@@ -8,12 +8,8 @@ public enum Constants {
     public static let idleThreshold: Int64 = 120
     /// Перерыв между тиками, который ещё не рвёт отрезок.
     public static let gapTolerance: Int64 = 30
-    /// Отсутствие от этой длины даёт вопрос «что делала».
-    public static let absenceQuestionThreshold: Int64 = 300
     /// Сколько ждать после конца дня UTC, прежде чем паковать его.
     public static let packDelayAfterDayEnd: Int64 = 120
-    /// За сколько последних часов показывать неотвеченные отсутствия.
-    public static let absenceLookback: Int64 = 24 * 3600
 
     /// Папка в Application Support. Не зависит от названия приложения.
     public static let dataFolderName = "TimeTracker"
